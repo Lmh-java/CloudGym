@@ -94,3 +94,26 @@ def test_default_group_rules_naming_other_groups_are_revoked_first():
     order = [c[0] for c in calls]
     assert order.index("revoke_security_group_ingress") < order.index("delete_security_group")
     assert ("delete_security_group", {"GroupId": "sg-nlb"}) in calls
+
+
+class _Ec2Volumes:
+    def __init__(self, calls): self.calls = calls
+    def get_paginator(self, name):
+        assert name == "describe_volumes"
+        return self
+    def paginate(self, Filters):
+        # The sweep asks AWS for unattached volumes only; an in-use one is never listed.
+        assert Filters == [{"Name": "status", "Values": ["available"]}]
+        return [{"Volumes": [{"VolumeId": "vol-1"}]}, {"Volumes": [{"VolumeId": "vol-2"}]}]
+    def delete_volume(self, VolumeId): self.calls.append(("delete_volume", VolumeId))
+
+
+def test_unattached_volumes_are_swept():
+    calls = []
+    sweeper = Sweeper(_Session({"ec2": _Ec2Volumes(calls)}), "us-east-1", dry_run=False)
+    sweeper.volumes()
+    assert calls == [("delete_volume", "vol-1"), ("delete_volume", "vol-2")]
+    assert sweeper.deleted == ["volume/vol-1", "volume/vol-2"] and not sweeper.failed
+    # ...and the full sweep (reset, janitor) actually runs the step.
+    import inspect
+    assert "self.volumes" in inspect.getsource(Sweeper.run)

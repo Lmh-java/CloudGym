@@ -357,6 +357,19 @@ class Sweeper:
                 bk.delete_backup_vault(BackupVaultName=n)
             self._do(f"backup-vault/{name}", kill)
 
+    def volumes(self) -> None:
+        # After the VPC step: terminating an instance deletes its root volume but only detaches
+        # a volume the agent created and attached itself, which then bills as "available"
+        # (cases 127/188 left twenty 50 GB volumes over one batch; no case declares the type,
+        # so the per-run leak check never sees them). An attached volume belongs to a live
+        # instance and is left alone.
+        ec2 = self.s.client("ec2")
+        for page in ec2.get_paginator("describe_volumes").paginate(
+                Filters=[{"Name": "status", "Values": ["available"]}]):
+            for volume in page.get("Volumes", []):
+                self._do(f"volume/{volume['VolumeId']}",
+                         lambda v=volume["VolumeId"]: ec2.delete_volume(VolumeId=v))
+
     def addresses(self) -> None:
         # After the VPC step: instances and load balancers have let go of their addresses.
         ec2 = self.s.client("ec2")
@@ -600,7 +613,8 @@ class Sweeper:
         for step in (self.codebuild, self.apigateway, self.lambda_mappings, self.lambdas, self.eventbridge, self.firehose,
                      self.flink, self.lex, self.lightsail, self.backup, self.efs, self.dynamodb, self.sqs, self.sns,
                      self.cloudwatch, self.logs, self.route53_query_logs, self.route53, self.buckets,
-                     self.elasticbeanstalk, self.rds, self.vpcs, self.placement_groups, self.addresses, self.iam):
+                     self.elasticbeanstalk, self.rds, self.vpcs, self.volumes, self.placement_groups, self.addresses,
+                     self.iam):
             try:
                 step()
             except ClientError as exc:

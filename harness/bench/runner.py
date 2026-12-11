@@ -61,8 +61,9 @@ RATE_LIMIT_RE = re.compile(r"usage limit|session limit|weekly limit|hit your .{0
 def rate_limit_reason(result: dict, run_dir: Path | None = None, pattern: re.Pattern = RATE_LIMIT_RE) -> str | None:
     """The matching text when the cell's agent run died of token exhaustion, else None.
 
-    Looks at the agent summary (``error``, ``stop_reason``) and, for ``claude -p``, at the
-    final ``result`` event (``is_error`` + the message, e.g. "Claude AI usage limit reached").
+    Looks at the agent summary (``error``, ``stop_reason``), for ``claude -p`` at the final
+    ``result`` event (``is_error`` + the message, e.g. "Claude AI usage limit reached") and for
+    codex at the ``turn.failed`` event that ended the run (its API error message).
     ``pattern`` swaps the test (the API route also treats a refused key as its route failing)."""
     agent = result.get("agent") or {}
     for text in (str(agent.get("error") or ""), str(agent.get("stop_reason") or "")):
@@ -80,6 +81,15 @@ def rate_limit_reason(result: dict, run_dir: Path | None = None, pattern: re.Pat
                 event = json.loads(line)
             except ValueError:
                 continue
+            if event.get("type") == "turn.completed":
+                break                                        # codex finished its turn: not a limit
+            if event.get("type") == "turn.failed":
+                # codex: the API error that ended the run ("You've hit your usage limit ... try again
+                # at 10:13 PM.", "unexpected status 401 Unauthorized ..."). The summary only says
+                # "codex exited with status 1", so without this a codex limit is never noticed.
+                error = event.get("error")
+                text = str((error.get("message") if isinstance(error, dict) else error) or "")
+                return text[:300] if text and pattern.search(text) else None
             if event.get("type") == "result":
                 text = str(event.get("result") or event.get("error") or "")
                 if event.get("is_error") and pattern.search(text):

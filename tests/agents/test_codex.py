@@ -52,3 +52,32 @@ class CodexCostTests(unittest.TestCase):
                   {"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 10}}]
         result = CodexAdapter().parse_stream(_call(), events=events, stderr="", output_text=None)
         self.assertIsNone(result.cost_usd)
+
+
+class CodexOpenRouterTests(unittest.TestCase):
+    """The codex-openrouter route sets CLOUDGYM_CODEX_PROVIDER in the cell's environment."""
+
+    ENV = {"CLOUDGYM_CODEX_PROVIDER": "openrouter", "CLOUDGYM_CODEX_BASE_URL": "https://openrouter.ai/api/v1",
+           "OPENROUTER_API_KEY": "sk-or-1"}
+
+    def test_provider_overrides_only_on_the_openrouter_route(self) -> None:
+        call = AgentCall(provider="codex", prompt="p", model="openai/gpt-5.5", safe_mode=False, env=self.ENV)
+        argv = CodexAdapter().command(call, schema_path=None, output_path=None)
+        overrides = [argv[i + 1] for i, a in enumerate(argv) if a == "-c"]
+        self.assertIn('model_provider="openrouter"', overrides)
+        self.assertIn('model_providers.openrouter.base_url="https://openrouter.ai/api/v1"', overrides)
+        self.assertIn('model_providers.openrouter.env_key="OPENROUTER_API_KEY"', overrides)
+        self.assertIn('model_providers.openrouter.wire_api="responses"', overrides)
+        self.assertNotIn("sk-or-1", " ".join(argv), "the key travels in the environment, never argv")
+        self.assertEqual(argv[argv.index("--model") + 1], "openai/gpt-5.5")
+        login = AgentCall(provider="codex", prompt="p", model="gpt-5.6-sol", safe_mode=False)
+        self.assertNotIn("-c", CodexAdapter().command(login, schema_path=None, output_path=None))
+
+    def test_reports_the_arm_model_and_prices_it(self) -> None:
+        call = AgentCall(provider="codex", prompt="p", model="openai/gpt-5.5", env=self.ENV)
+        events = [{"type": "thread.started", "thread_id": "t1"}, _item("agent_message", text="done"),
+                  {"type": "turn.completed", "usage": {"input_tokens": 1_000_000, "cached_input_tokens": 0,
+                                                       "output_tokens": 0}}]
+        result = CodexAdapter().parse_stream(call, events=events, stderr="", output_text=None)
+        self.assertEqual(result.model, "gpt-5.5")
+        self.assertAlmostEqual(result.cost_usd, 5.0)

@@ -20,7 +20,7 @@ from harness.netcheck import is_transient_network_error, wait_for_network
 from harness.sandbox import Lease, Pool, PoolExhausted, teardown_clean
 
 from .ledger import Ledger, append_event, rename_partial
-from .routes import API, BILLING_RE, Route, RouteBook
+from .routes import API, BILLING_RE, CODEX_OPENROUTER, Route, RouteBook
 from .spec import Cell, Spec
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -237,7 +237,7 @@ async def run_batch(spec: Spec, *, hooks_factory: HooksFactory, cell_env: CellEn
             log(f"    refusing {cell.key}: {drift}")
             return "code-changed", True
         ledger.start(cell, run_dir, account=target.label if target else None, route=route.label if route else None)
-        where = (f" on {target.label}" if target else "") + (f" via {route.label}" if route and route.name == API else "")
+        where = (f" on {target.label}" if target else "") + (f" via {route.label}" if route and route.name in (API, CODEX_OPENROUTER) else "")
         log(f"[{index}/{total}] {cell.key}{where}  → {run_dir}")
         started = time.monotonic()
         hooks = None
@@ -304,7 +304,7 @@ async def run_batch(spec: Spec, *, hooks_factory: HooksFactory, cell_env: CellEn
         leaked = result.get("leaked")
         agent_error = str((result.get("agent") or {}).get("error") or "")
         limited = rate_limit_reason(result, run_dir)
-        if not limited and route is not None and route.name == API:
+        if not limited and route is not None and route.name in (API, CODEX_OPENROUTER):
             limited = rate_limit_reason(result, run_dir, BILLING_RE)      # a refused key: the route is down
         if limited and routes is not None and route is not None and not (result.get("agent") or {}).get("called_finish"):
             # Spent (or refused): the route waits until its reset; the cell is not a verdict and

@@ -45,6 +45,8 @@ def rates_for(model: str | None) -> Rates | None:
     if not model:
         return None
     name = model.lower()
+    if name.startswith("openai/"):          # OpenRouter's id for the same model (codex-openrouter route)
+        name = name.split("/", 1)[1]
     if name in OPENAI_RATES:
         return OPENAI_RATES[name]
     for known in sorted(OPENAI_RATES, key=len, reverse=True):

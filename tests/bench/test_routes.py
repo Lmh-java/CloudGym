@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from harness.bench.routes import (
-    API, CODEX, SUBSCRIPTION, Fallback, Route, RouteBook, load_fallback, parse_reset, route_status,
+    API, CODEX, CODEX_OPENROUTER, SUBSCRIPTION, Fallback, Route, RouteBook, load_fallback, load_routes, parse_reset,
+    route_status,
 )
 
 NOW = datetime(2026, 9, 24, 15, 0, tzinfo=timezone.utc).timestamp()     # 15:00 UTC
@@ -146,6 +147,75 @@ class RouteBookTests(unittest.TestCase):
         self.assertEqual(book.note_limited(Route(CODEX, {}), "try again at 4:00 PM.", now=NOW), late)
         self.assertIsNone(book.choose("codex", now=NOW + 3600))
         self.assertEqual(route_status(self.dir, now=NOW)["codex"]["mode"], "waiting")
+
+
+class CodexOpenRouterTests(unittest.TestCase):
+    """gpt-5.5 left the ChatGPT login (2026-11-11): those codex cells run on OpenRouter, a route of
+    their own that never pauses the login's models and is switched off on billing errors."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        env = {"CLOUDGYM_CLAUDE_FALLBACK": "openrouter", "OPENROUTER_API_KEY": "sk-or-1",
+               "CLOUDGYM_CODEX_OPENROUTER_MODELS": "gpt-5.5"}
+        self.fb, self.codex = load_routes(env)
+        self.assertNotIn("OPENROUTER_API_KEY", env, "the key is scrubbed from the harness environment")
+        self.book = RouteBook(self.dir, self.fb, codex_openrouter=self.codex)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_load_routes(self) -> None:
+        self.assertEqual(self.codex.models, frozenset({"gpt-5.5"}))
+        self.assertEqual(self.fb.kind, "openrouter")
+        self.assertEqual(load_routes({"OPENROUTER_API_KEY": "k"}), (None, None))
+        fb, codex = load_routes({"OPENROUTER_API_KEY": "k", "CLOUDGYM_CODEX_OPENROUTER_MODELS": " gpt-5.5 , gpt-x "})
+        self.assertIsNone(fb, "codex on OpenRouter does not need the claude fallback")
+        self.assertEqual(codex.models, frozenset({"gpt-5.5", "gpt-x"}))
+        with self.assertRaises(ValueError):
+            load_routes({"CLOUDGYM_CODEX_OPENROUTER_MODELS": "gpt-5.5"})          # no key
+
+    def test_listed_models_go_to_openrouter_others_stay_on_the_login(self) -> None:
+        route = self.book.choose("codex", "gpt-5.5", now=NOW)
+        self.assertEqual((route.name, route.key, route.label), (CODEX_OPENROUTER,) * 3)
+        self.assertEqual(route.model("gpt-5.5"), "openai/gpt-5.5")
+        self.assertEqual(route.env["OPENROUTER_API_KEY"], "sk-or-1")
+        self.assertEqual(route.env["CLOUDGYM_CODEX_PROVIDER"], "openrouter")
+        sol = self.book.choose("codex", "gpt-5.6-sol", now=NOW)
+        self.assertEqual((sol.name, dict(sol.env), sol.model("gpt-5.6-sol")), (CODEX, {}, "gpt-5.6-sol"))
+        status = route_status(self.dir, now=NOW)["codex"]
+        self.assertEqual((status["mode"], status["openrouter"]["mode"], status["openrouter"]["models"]),
+                         (CODEX, CODEX_OPENROUTER, ["gpt-5.5"]))
+
+    def test_limits_are_separate_from_the_login(self) -> None:
+        route = self.book.choose("codex", "gpt-5.5", now=NOW)
+        self.book.note_limited(route, "429 Too Many Requests: rate limit exceeded", now=NOW)   # no time: 10 min
+        self.assertIsNone(self.book.choose("codex", "gpt-5.5", now=NOW + 300))
+        self.assertEqual(self.book.choose("codex", "gpt-5.6-sol", now=NOW + 300).name, CODEX)
+        self.assertEqual(self.book.choose("codex", "gpt-5.5", now=NOW + 700).name, CODEX_OPENROUTER)
+        self.book.note_limited(Route(CODEX, {}), "try again at 10:13 PM.", now=NOW + 700)
+        self.assertIsNone(self.book.choose("codex", "gpt-5.6-sol", now=NOW + 800))
+        self.assertEqual(self.book.choose("codex", "gpt-5.5", now=NOW + 800).name, CODEX_OPENROUTER,
+                         "a spent ChatGPT window does not stop the OpenRouter model")
+
+    def test_billing_errors_switch_it_off_until_re_enabled(self) -> None:
+        for message in ("API Error: 402 This request would exceed your available credits",
+                        "403 The request is prohibited due to a violation of provider Terms Of Service",
+                        "401 Unauthorized: invalid api key"):
+            route = self.book.choose("codex", "gpt-5.5", now=NOW)
+            self.assertIsNone(self.book.note_limited(route, message, now=NOW))
+            self.assertIsNone(self.book.choose("codex", "gpt-5.5", now=NOW + 7 * 86400), "never retried on its own")
+            status = route_status(self.dir, now=NOW)
+            self.assertEqual(status["codex"]["openrouter"]["mode"], "off")
+            self.assertIsNone(status["claude"]["fallback_off"], "the claude fallback is a separate switch")
+            self.assertEqual(self.book.choose("codex", "gpt-5.6-sol", now=NOW).name, CODEX)
+            self.assertTrue(RouteBook(self.dir, None, record=False).enable_fallback())
+            self.assertEqual(self.book.choose("codex", "gpt-5.5", now=NOW).name, CODEX_OPENROUTER)
+
+    def test_without_the_setting_codex_models_use_the_login(self) -> None:
+        book = RouteBook(self.dir, self.fb)
+        self.assertEqual(book.choose("codex", "gpt-5.5", now=NOW).name, CODEX)
+        self.assertIsNone(route_status(self.dir, now=NOW)["codex"]["openrouter"])
 
 
 if __name__ == "__main__":

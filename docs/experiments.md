@@ -200,3 +200,19 @@ Claude normally uses its CLI login. An optional paid API fallback uses
 launch environment. `--force-route api` selects that fallback immediately.
 Use credentials dedicated to this benchmark and keep them out of YAML and Git.
 Codex uses its CLI's configured login and waits when its usage limit is exhausted.
+
+The ChatGPT login no longer serves some models the paper configurations use
+(`gpt-5.5` since 2026-11). To run them, list them in the launch environment
+and they run through OpenRouter's Responses API instead:
+
+```bash
+export CLOUDGYM_CODEX_OPENROUTER_MODELS=gpt-5.5   # comma-separated
+export OPENROUTER_API_KEY=sk-or-...
+```
+
+Listed models always use OpenRouter; other codex models stay on the login. The
+harness passes the provider settings to codex per call, so `~/.codex/config.toml`
+is never changed, and records the arm's model id and list price. This route has
+its own limit: a 429 pauses only its cells for 10 minutes, and a refused key or
+empty balance switches it off until `bench routes --enable-fallback`.
+`CLOUDGYM_CODEX_OPENROUTER_BASE_URL` overrides the endpoint.

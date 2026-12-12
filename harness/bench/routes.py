@@ -2,6 +2,7 @@
 
     claude:  subscription (the `claude` login on this box)  --limit-->  api (fallback) until the reset
     codex:   the `codex` login                               --limit-->  paused until the reset
+    codex, models in CLOUDGYM_CODEX_OPENROUTER_MODELS: always OpenRouter (``codex-openrouter``)
 
 Subscription limits are tracked per model (``subscription:<model>``): the weekly Fable or Opus
 limit spends one model's window only, and a shared 5-hour window is simply rediscovered by each
@@ -17,6 +18,15 @@ configured by the operator in ``~/.cloudgym-env`` and never written to disk by t
 An empty balance or a refused key (402/401, "insufficient credits") switches the fallback **off**
 until the operator re-enables it (``bench routes --enable-fallback``); it is never retried on
 its own. A plain 429 holds it for 10 minutes.
+
+Codex models the ChatGPT login no longer serves (gpt-5.5 since 2026-11: "not supported when using
+Codex with a ChatGPT account") run on OpenRouter instead, with the same key:
+
+    CLOUDGYM_CODEX_OPENROUTER_MODELS=gpt-5.5     OPENROUTER_API_KEY=sk-or-...
+
+That route is its own limit (``codex-openrouter``): a 429 there pauses only those cells for 10
+minutes, and an empty balance or refused key switches it off like the claude fallback (one
+`bench routes --enable-fallback` re-enables both). The ChatGPT-login codex models never touch it.
 
 Without a fallback (or while the fallback itself is limited or off) such cells wait: the runner skips
 them before leasing an account, so other routes keep every account busy. At the reset the
@@ -41,6 +51,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator, Mapping, MutableMapping
 
+# What the codex adapter reads from a cell's environment to point codex at OpenRouter.
+from ..agents.codex import CODEX_BASE_URL_ENV, CODEX_PROVIDER_ENV
+
 STATE_FILE = "route-state.json"
 EVENTS_FILE = "route-events.jsonl"
 LOCK_FILE = "route-state.lock"
@@ -48,9 +61,10 @@ LOCK_FILE = "route-state.lock"
 SUBSCRIPTION = "subscription"      # claude on the box's login
 API = "api"                        # claude on the fallback
 CODEX = "codex"                    # codex on the box's login
+CODEX_OPENROUTER = "codex-openrouter"  # codex models the login no longer serves, on OpenRouter
 
 # How long a route stays limited when its message names no reset time we can read.
-DEFAULT_HOLD_S = {SUBSCRIPTION: 3600.0, API: 600.0, CODEX: 3600.0}
+DEFAULT_HOLD_S = {SUBSCRIPTION: 3600.0, API: 600.0, CODEX: 3600.0, CODEX_OPENROUTER: 600.0}
 # A weekly or per-model limit ("You've reached your Fable limit") without a stated reset: hold a day.
 LONG_HOLD_S = 86400.0
 LONG_LIMIT_RE = re.compile(r"weekly|reached your \w+ limit|switch to another model", re.I)
@@ -145,9 +159,33 @@ class Fallback:
         return model
 
 
+@dataclass(frozen=True)
+class CodexOpenRouter:
+    """Codex models that run on OpenRouter (Responses API) instead of the box's ChatGPT login.
+    Checked 2026-11-11: codex 0.155.1 with ``wire_api = "responses"`` and
+    ``openai/gpt-5.5`` answers and runs shell tools; the login refuses gpt-5.5."""
+    key: str = field(repr=False)
+    models: frozenset[str] = frozenset()
+    base_url: str = "https://openrouter.ai/api/v1"
+    model_prefix: str = "openai/"
+
+    def env(self) -> dict[str, str]:
+        return {"OPENROUTER_API_KEY": self.key, CODEX_PROVIDER_ENV: "openrouter", CODEX_BASE_URL_ENV: self.base_url}
+
+    def model(self, model: str | None) -> str | None:
+        if model and "/" not in model:
+            return self.model_prefix + model
+        return model
+
+
 def load_fallback(environ: MutableMapping[str, str] | None = None) -> Fallback | None:
-    """The configured claude fallback, and scrub every routing secret out of ``environ``
-    (default ``os.environ``) so child processes never inherit one."""
+    """The configured claude fallback (see ``load_routes``)."""
+    return load_routes(environ)[0]
+
+
+def load_routes(environ: MutableMapping[str, str] | None = None) -> tuple[Fallback | None, CodexOpenRouter | None]:
+    """The configured claude fallback and codex-on-OpenRouter models, and scrub every routing secret
+    out of ``environ`` (default ``os.environ``) so child processes never inherit one."""
     environ = os.environ if environ is None else environ
     kind = (environ.get("CLOUDGYM_CLAUDE_FALLBACK") or "").strip().lower()
     keys = {name: environ.pop(name, "") for name in SECRET_VARS}
@@ -155,6 +193,18 @@ def load_fallback(environ: MutableMapping[str, str] | None = None) -> Fallback |
     prefix = environ.get("CLOUDGYM_OPENROUTER_MODEL_PREFIX", "")
     for name in ANTHROPIC_VARS:
         environ.pop(name, None)
+    codex_models = frozenset(m.strip() for m in (environ.get("CLOUDGYM_CODEX_OPENROUTER_MODELS") or "").split(",")
+                             if m.strip())
+    codex = None
+    if codex_models:
+        if not keys["OPENROUTER_API_KEY"]:
+            raise ValueError("CLOUDGYM_CODEX_OPENROUTER_MODELS is set but OPENROUTER_API_KEY is not")
+        codex = CodexOpenRouter(keys["OPENROUTER_API_KEY"], codex_models,
+                                base_url=environ.get("CLOUDGYM_CODEX_OPENROUTER_BASE_URL") or "https://openrouter.ai/api/v1")
+    return _claude_fallback(kind, keys, base_url, prefix), codex
+
+
+def _claude_fallback(kind: str, keys: Mapping[str, str], base_url: str, prefix: str) -> Fallback | None:
     if kind in ("", "off", "none"):
         return None
     if kind == "anthropic-api":
@@ -170,16 +220,19 @@ def load_fallback(environ: MutableMapping[str, str] | None = None) -> Fallback |
 
 @dataclass(frozen=True)
 class Route:
-    name: str                                   # SUBSCRIPTION | API | CODEX
+    name: str                                   # SUBSCRIPTION | API | CODEX | CODEX_OPENROUTER
     env: Mapping[str, str]
     fallback: Fallback | None = None
-    key: str = ""                               # the limit it shares: subscription:<model>, api, codex
+    key: str = ""                               # the limit it shares: subscription:<model>, api, codex, codex-openrouter
+    codex: CodexOpenRouter | None = None
 
     def __post_init__(self) -> None:
         if not self.key:
             object.__setattr__(self, "key", self.name)
 
     def model(self, model: str | None) -> str | None:
+        if self.codex is not None:
+            return self.codex.model(model)
         return self.fallback.model(model) if self.fallback else model
 
     @property
@@ -191,15 +244,17 @@ class RouteBook:
     """Route state shared by every batch process on this machine."""
 
     def __init__(self, state_dir: Path, fallback: Fallback | None = None, *, log=lambda _m: None,
-                 record: bool = True):
+                 record: bool = True, codex_openrouter: CodexOpenRouter | None = None):
         self.state_path = state_dir / STATE_FILE
         self.events_path = state_dir / EVENTS_FILE
         self.lock_path = state_dir / LOCK_FILE
         self.fallback = fallback
+        self.codex_openrouter = codex_openrouter
         self.log = log
-        if record:                         # the dashboard reads the configured fallback from here
+        if record:                         # the dashboard reads the configured routes from here
             with self._locked() as state:
                 state["fallback"] = fallback.kind if fallback else None
+                state["codex_openrouter"] = sorted(codex_openrouter.models) if codex_openrouter else None
 
     @contextmanager
     def _locked(self) -> Iterator[dict[str, Any]]:
@@ -243,6 +298,12 @@ class RouteBook:
         now = time.time() if now is None else now
         with self._locked() as state:
             if agent == "codex":
+                codex = self.codex_openrouter
+                if codex is not None and model in codex.models:
+                    # The login does not serve this model: OpenRouter or wait, never the login.
+                    if state.get("codex_openrouter_off") or self._limited(state, CODEX_OPENROUTER, now):
+                        return None
+                    return Route(CODEX_OPENROUTER, codex.env(), codex=codex)
                 return None if self._limited(state, CODEX, now) else Route(CODEX, {})
             sub = subscription_key(model)
             if force != API and not self._limited(state, sub, now):
@@ -252,25 +313,33 @@ class RouteBook:
             return None
 
     def enable_fallback(self) -> bool:
-        """Turn the fallback back on after it was switched off (credits added, key fixed)."""
+        """Turn the fallback (and codex-on-OpenRouter, same key) back on after it was switched off
+        (credits added, key fixed)."""
         with self._locked() as state:
             was = state.pop("fallback_off", None)
+            was_codex = state.pop("codex_openrouter_off", None)
             state["limits"].pop(API, None)
+            state["limits"].pop(CODEX_OPENROUTER, None)
         if was:
             self._event(route=API, event="enabled")
-        return bool(was)
+        if was_codex:
+            self._event(route=CODEX_OPENROUTER, event="enabled")
+        return bool(was or was_codex)
 
     def note_limited(self, route: Route, text: str, *, now: float | None = None) -> float | None:
         """Mark ``route`` spent until the reset its message names; returns that time. A fallback
         that is out of money or refuses its key is switched off instead (returns None)."""
         now = time.time() if now is None else now
-        if route.name == API and BILLING_RE.search(text):
+        if route.name in (API, CODEX_OPENROUTER) and BILLING_RE.search(text):
+            off_key = "fallback_off" if route.name == API else "codex_openrouter_off"
             with self._locked() as state:
-                first = not state.get("fallback_off")
-                state["fallback_off"] = {"at": round(now, 3), "reason": text[:300]}
+                first = not state.get(off_key)
+                state[off_key] = {"at": round(now, 3), "reason": text[:300]}
             if first:
-                self._event(route=API, event="disabled", reason=text[:300])
-                self.log(f"API fallback switched OFF ({text[:120]}); claude cells wait for the subscription. "
+                self._event(route=route.name, event="disabled", reason=text[:300])
+                waits = ("claude cells wait for the subscription" if route.name == API
+                         else f"codex cells of {', '.join(sorted(route.codex.models)) if route.codex else 'its models'} wait")
+                self.log(f"{route.name} route switched OFF ({text[:120]}); {waits}. "
                          "Add credits / fix the key, then `bench routes --enable-fallback`")
             return None
         until = parse_reset(text, now)
@@ -330,7 +399,13 @@ def route_status(state_dir: Path, *, now: float, history: int = 10) -> dict[str,
         events = [json.loads(line) for line in lines if line.strip()]
     except (OSError, json.JSONDecodeError):
         pass
+    codex_or_models = state.get("codex_openrouter")
+    codex_or_off = state.get("codex_openrouter_off")
+    codex_or = ({"models": codex_or_models, "off": codex_or_off, "limit": entry(CODEX_OPENROUTER),
+                 "mode": "off" if codex_or_off else ("waiting" if CODEX_OPENROUTER in limits else CODEX_OPENROUTER)}
+                if codex_or_models else None)
     return {"claude": {"mode": claude_mode, "fallback": fallback, "models": models, "api": entry(API),
                        "fallback_off": off},
-            "codex": {"mode": "waiting" if CODEX in limits else CODEX, "limit": entry(CODEX)},
+            "codex": {"mode": "waiting" if CODEX in limits else CODEX, "limit": entry(CODEX),
+                      "openrouter": codex_or},
             "events": list(reversed(events))}

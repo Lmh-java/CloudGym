@@ -50,6 +50,39 @@ class ClassifyTests(unittest.TestCase):
             (run / "agent" / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
             self.assertIsNone(rate_limit_reason({"agent": {}}, run))
 
+    def test_codex_turn_failed_event(self) -> None:
+        """Codex's summary error is only "codex exited with status 1": the reason is in the stream."""
+        from harness.bench.routes import BILLING_RE
+        exited = {"agent": {"error": "AgentRunnerError: codex exited with status 1"}}
+
+        def run_with(*events: dict) -> Path:
+            (run / "agent" / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+            return run
+
+        with tempfile.TemporaryDirectory() as d:
+            run = Path(d)
+            (run / "agent").mkdir()
+            # seen in a paper-config-1 gpt-5.5 run (2026-09), which was re-queued blind
+            usage = ("You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit "
+                     "https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 10:13 PM.")
+            self.assertEqual(rate_limit_reason(exited, run_with({"type": "thread.started"}, {"type": "error", "message": usage},
+                                                                {"type": "turn.failed", "error": {"message": usage}})),
+                             usage[:300])
+            # seen 2026-11-11: codex on OpenRouter with a bad key (5 reconnects, then this)
+            refused = ("unexpected status 401 Unauthorized: User not found., url: https://openrouter.ai/api/v1/responses, "
+                       "cf-ray: a58c899f4827ed21-IAD")
+            refused_run = run_with({"type": "error", "message": f"Reconnecting... 5/5 ({refused})"},
+                                   {"type": "error", "message": refused}, {"type": "turn.failed", "error": {"message": refused}})
+            self.assertIsNone(rate_limit_reason(exited, refused_run), "a refused key is not a usage limit...")
+            self.assertEqual(rate_limit_reason(exited, refused_run, BILLING_RE), refused[:300], "...but it is a dead route")
+            # transient reconnects inside a run that then completed are not a limit
+            self.assertIsNone(rate_limit_reason({"agent": {}}, run_with(
+                {"type": "error", "message": "Reconnecting... 1/5 (unexpected status 429 Too Many Requests)"},
+                {"type": "item.completed", "item": {"type": "agent_message", "text": "done"}},
+                {"type": "turn.completed", "usage": {}})))
+            # a failed turn for another reason is left to the generic path
+            self.assertIsNone(rate_limit_reason(exited, run_with({"type": "turn.failed", "error": {"message": "stream ended"}})))
+
 
 class RequeueTests(unittest.TestCase):
     def test_ledger_requeue_keeps_attempts(self) -> None:

@@ -24,6 +24,7 @@ class CodexAdapter:
             argv += ["--dangerously-bypass-approvals-and-sandbox"]
         for name, url in call.mcp_servers.items():
             argv += ["-c", f'mcp_servers.{name}.url="{url}"']
+        argv += openrouter_overrides(call.env)
         if call.model:
             argv += ["--model", call.model]
         if schema_path:
@@ -63,6 +64,10 @@ class CodexAdapter:
         structured = json.loads(text) if call.output_schema is not None and text.strip() else None
         model = next((event.get("model") for event in events if event.get("type") == "thread.started" and event.get("model")), None)
         model = model or call.model or configured_model(call)
+        if model and call.env.get(CODEX_PROVIDER_ENV) == "openrouter" and model.startswith("openai/"):
+            # The arm's model id, as on the login route: the route is recorded separately
+            # (ledger attempt + run metadata), and exports compare this id with the arm's.
+            model = model.split("/", 1)[1]
         completed = any(event.get("type") == "turn.completed" for event in events)
         failed = any(event.get("type") in ("turn.failed", "error") for event in events)
         # Codex reports tokens but never a price: the cost stored with the run is the
@@ -72,6 +77,34 @@ class CodexAdapter:
                            model=model, num_turns=round_trips(events) or None,
                            stop_reason="end_turn" if completed else ("error" if failed else None),
                            partial=not completed)
+
+
+# Set in a cell's environment by the codex-openrouter route (harness.bench.routes.CodexOpenRouter).
+CODEX_PROVIDER_ENV = "CLOUDGYM_CODEX_PROVIDER"
+CODEX_BASE_URL_ENV = "CLOUDGYM_CODEX_BASE_URL"
+
+
+def openrouter_overrides(env: Mapping[str, str]) -> list[str]:
+    """``-c`` overrides that point codex at OpenRouter's Responses API when the cell's route asks
+    for it. Defined per call, never in ~/.codex/config.toml, so login-route cells are unaffected.
+    The key reaches codex only through ``env_key`` (the cell's own environment). Retries are
+    explicit so a transient 5xx or dropped stream is retried inside the run, not scored."""
+    if env.get(CODEX_PROVIDER_ENV) != "openrouter":
+        return []
+    base_url = env.get(CODEX_BASE_URL_ENV) or "https://openrouter.ai/api/v1"
+    settings = {
+        "name": '"OpenRouter"',
+        "base_url": json.dumps(base_url),
+        "env_key": '"OPENROUTER_API_KEY"',
+        "wire_api": '"responses"',
+        "request_max_retries": "4",
+        "stream_max_retries": "5",
+        "stream_idle_timeout_ms": "300000",
+    }
+    argv = ["-c", 'model_provider="openrouter"']
+    for name, value in settings.items():
+        argv += ["-c", f"model_providers.openrouter.{name}={value}"]
+    return argv
 
 
 # Item types that each cost the model one round trip (a tool result comes back and the

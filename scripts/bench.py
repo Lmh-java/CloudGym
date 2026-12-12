@@ -48,7 +48,7 @@ from harness.bench import (
     load_spec, run_batch, select_cells, start_daemon, status_text, stop_daemon, write_report,
 )
 from harness.bench.doctor import render, run_checks
-from harness.bench.routes import RouteBook, load_fallback
+from harness.bench.routes import RouteBook, load_routes
 from harness.runtime.case import CaseHooks
 from harness.sandbox import Pool, PoolError
 
@@ -146,12 +146,13 @@ def _route_book(log=lambda m: print(m, file=sys.stderr, flush=True)) -> RouteBoo
     login's window is spent (``harness.bench.routes``). Reading the fallback also scrubs every
     routing secret out of this process's environment, so no cell inherits one by accident."""
     try:
-        fallback = load_fallback()
+        fallback, codex_openrouter = load_routes()
     except ValueError as exc:
         die(str(exc))
-    book = RouteBook(config_path(REPO_ROOT).parent, fallback, log=log)
+    book = RouteBook(config_path(REPO_ROOT).parent, fallback, log=log, codex_openrouter=codex_openrouter)
     log(f"routes: claude on the subscription; fallback {fallback.kind if fallback else 'none (cells wait for the reset)'}; "
-        "codex on its login (waits for its reset)")
+        "codex on its login (waits for its reset)"
+        + (f"; codex {', '.join(sorted(codex_openrouter.models))} on OpenRouter" if codex_openrouter else ""))
     return book
 
 
@@ -395,6 +396,11 @@ def cmd_routes(args: argparse.Namespace) -> int:
     if c.get("api"):
         print(f"  api paused until {fmt(c['api']['until'])}: {str(c['api'].get('reason'))[:90]}")
     print(f"codex:  {x['mode']}" + (f" until {fmt(x['limit']['until'])}" if x.get("limit") else ""))
+    if x.get("openrouter"):
+        o = x["openrouter"]
+        print(f"  {', '.join(o['models'])} on OpenRouter: {o['mode']}"
+              + (f" until {fmt(o['limit']['until'])}" if o.get("limit") else "")
+              + (f", OFF since {fmt(o['off']['at'])}: {o['off']['reason'][:100]}" if o.get("off") else ""))
     for e in status["events"][:args.history]:
         print(f"  {fmt(e.get('ts'))}  {e.get('route'):<32} {e.get('event'):<9} {str(e.get('reason') or '')[:80]}")
     return 0

@@ -102,6 +102,7 @@ test('navigation and assets work at the configured base path', async ({
     }
   }
   for (const asset of [
+    'icons/arxiv.svg',
     'icons/chatgpt.svg',
     'icons/claude.svg',
     'icons/github.svg',
@@ -155,6 +156,9 @@ test('View All opens three panels with the same overall rankings at the top', as
   await expect(
     page.getByRole('link', { name: 'CloudGYM on GitHub' }),
   ).toHaveAttribute('href', 'https://github.com/Lmh-java/CloudGym');
+  await expect(
+    page.locator('.hero-actions').getByRole('link', { name: 'arXiv' }),
+  ).toHaveAttribute('href', 'https://arxiv.org/abs/2612.19067');
   const rankings = await page.locator('.leaderboard-table').innerText();
   await page.screenshot({
     path: 'test-results/desktop-home.png',

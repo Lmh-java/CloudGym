@@ -116,7 +116,13 @@ a:focus-visible {
 .mobile-break {
   display: none;
 }
-.github-button {
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.hero-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -133,11 +139,11 @@ a:focus-visible {
     box-shadow 0.2s,
     transform 0.2s;
 }
-.github-button img {
+.hero-button img {
   display: block;
   filter: brightness(0) invert(1);
 }
-.github-button:hover {
+.hero-button:hover {
   background: #365fce;
   box-shadow: 0 5px 14px #8daaff18;
   transform: translateY(-2px);
@@ -392,7 +398,7 @@ a:focus-visible {
   .mobile-break {
     display: block;
   }
-  .github-button {
+  .hero-button {
     padding: 9px 23px;
     font-size: 12px;
   }
@@ -524,7 +530,7 @@ a:focus-visible {
     animation: none !important;
     transition: none !important;
   }
-  .github-button:hover {
+  .hero-button:hover {
     transform: none;
   }
 }

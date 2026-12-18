@@ -120,31 +120,31 @@ test('View All opens three panels with the same overall rankings at the top', as
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('./');
   await expect(page.locator('.score-number')).toHaveText([
-    '34.3%',
     '33.3%',
-    '28.9%',
-    '28.4%',
-    '18.6%',
+    '32.4%',
+    '29.4%',
+    '28.1%',
+    '19.3%',
   ]);
   await expect(page.locator('.subscore-number')).toHaveText([
-    '17.4%',
-    '32.9%',
-    '80.6%',
-    '17.4%',
-    '25.0%',
-    '91.7%',
-    '8.7%',
-    '26.3%',
-    '86.1%',
+    '15.2%',
+    '32.5%',
+    '81.5%',
+    '15.2%',
+    '27.2%',
+    '87.0%',
+    '10.1%',
+    '25.4%',
+    '87.0%',
+    '5.1%',
+    '28.9%',
+    '85.2%',
     '4.3%',
-    '30.3%',
-    '86.1%',
-    '4.3%',
-    '9.2%',
-    '75.0%',
+    '8.8%',
+    '79.6%',
   ]);
   await expect(
-    page.getByText('102 cases · 2 trials per case · Higher is better', {
+    page.getByText('102 cases · 3 trials per case · Higher is better', {
       exact: true,
     }),
   ).toHaveCount(0);
@@ -212,24 +212,24 @@ test('one policy selector updates categories, cost, and tokens together', async 
   );
   await expect(
     categories.locator('[data-table-condition="prompted"] tbody tr').first(),
-  ).toContainText('40.2%');
+  ).toContainText('40.6%');
   await expect(
     cost.locator('[data-table-condition="prompted"] tbody tr').first(),
   ).toContainText('$0.16');
   await expect(
     tokens.locator('[data-table-condition="prompted"] tbody tr').first(),
-  ).toContainText('255.1K');
+  ).toContainText('228.2K');
   // Lazily initialized plots must use the already selected policy.
   for (const plot of [categories, cost, tokens]) {
     await plot.locator('.chart-viewport').scrollIntoViewIfNeeded();
     await expect(plot.locator('.chart-viewport')).toHaveClass(/chart-ready/);
   }
-  await expect(tokens.locator('.interactive-chart')).toContainText('255.1K');
+  await expect(tokens.locator('.interactive-chart')).toContainText('228.2K');
   const control = page.getByRole('tab', { name: 'Isolated control' });
   await control.click();
-  await expect(categories.locator('.interactive-chart')).toContainText('98.9');
-  await expect(cost.locator('.interactive-chart')).toContainText('$0.12');
-  await expect(tokens.locator('.interactive-chart')).toContainText('207.3K');
+  await expect(categories.locator('.interactive-chart')).toContainText('99.3');
+  await expect(cost.locator('.interactive-chart')).toContainText('$0.13');
+  await expect(tokens.locator('.interactive-chart')).toContainText('185.5K');
   await control.focus();
   await page.keyboard.press('ArrowRight');
   await expect(
@@ -240,9 +240,9 @@ test('one policy selector updates categories, cost, and tokens together', async 
     'results-consulted-tab',
   );
   await expect(categories).toHaveAttribute('data-condition', 'consulted');
-  await expect(cost.locator('.interactive-chart')).toContainText('$0.98');
-  await expect(tokens.locator('.interactive-chart')).toContainText('592.9K');
-  await expect(page.locator('.score-number').first()).toHaveText('34.3%');
+  await expect(cost.locator('.interactive-chart')).toContainText('$0.99');
+  await expect(tokens.locator('.interactive-chart')).toContainText('569.9K');
+  await expect(page.locator('.score-number').first()).toHaveText('33.3%');
 });
 
 for (const width of [1440, 390, 320]) {
@@ -290,7 +290,7 @@ test('all three panels retain default results without JavaScript', async ({
   const page = await context.newPage();
   await page.goto('./');
   await page.getByRole('link', { name: 'View All' }).click();
-  await expect(page.locator('.score-number').first()).toHaveText('34.3%');
+  await expect(page.locator('.score-number').first()).toHaveText('33.3%');
   await expect(page.locator('.static-chart:visible')).toHaveCount(3);
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(page.locator('.category-table:visible')).toHaveCount(3);

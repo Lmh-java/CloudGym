@@ -85,13 +85,6 @@ The `-t2` files use `trials_from: 2` and `trials: 2` to schedule only trial 2,
 and the `-t3` files use `trials_from: 3` and `trials: 3` to schedule only trial 3;
 `trials` is the final trial index, not an additional number of trials.
 
-The frozen configurations request `claude-haiku-4-5-20251001`, `claude-opus-5-5`,
-`claude-fable-5`, `gpt-5.5`, and `gpt-5.6-sol`. These identifiers document the
-configured experiments; access is not provided by this repository. Confirm access
-before launching a batch. If a model is unavailable, use a separate configuration
-and record the substitution. Fable is evaluated as an agent system, including its
-model switching. Run records retain requested and reported models.
-
 Preview a full configuration before launching it:
 
 ```bash

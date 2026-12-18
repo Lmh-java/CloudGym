@@ -1,5 +1,10 @@
 # CloudGym
 
+[![arXiv](https://img.shields.io/badge/arXiv-2612.19067-b31b1b.svg)](https://arxiv.org/abs/2612.19067)
+[![GitHub stars](https://img.shields.io/github/stars/Lmh-java/CloudGym?style=flat&logo=github)](https://github.com/Lmh-java/CloudGym/stargazers)
+[![CI](https://img.shields.io/github/actions/workflow/status/Lmh-java/CloudGym/ci.yml?branch=main&label=CI)](https://github.com/Lmh-java/CloudGym/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Flmh-java.github.io%2FCloudGym%2F&label=website)](https://lmh-java.github.io/CloudGym/)
+
 **Can AI Agents Manage Shared Cloud Infrastructure?**
 
 CloudGym is a benchmark for evaluating AI agents in **live, shared cloud

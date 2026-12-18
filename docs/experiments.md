@@ -74,12 +74,15 @@ without a commit pin; retain the source snapshot and configuration separately.
 | [paper-config-2.yml](../experiments/paper-config-2.yml) | SDK, Terraform, CLI; consultation | 102 | 15 | 1,530 |
 | [paper-config-1-t2.yml](../experiments/paper-config-1-t2.yml) | Second trial of configuration 1 | 102 | 15 | 1,530 |
 | [paper-config-2-t2.yml](../experiments/paper-config-2-t2.yml) | Second trial of configuration 2 | 102 | 15 | 1,530 |
+| [paper-config-1-t3.yml](../experiments/paper-config-1-t3.yml) | Third trial of configuration 1 | 102 | 15 | 1,530 |
+| [paper-config-2-t3.yml](../experiments/paper-config-2-t3.yml) | Third trial of configuration 2 | 102 | 15 | 1,530 |
 
 The `paper-config-*` filenames and batch identifiers are retained to identify the
 frozen research configurations. Copy them to new files with new batch names for
 custom experiments. Configuration 2's hybrid baseline is configuration 1's
-consultation arm. All four configurations schedule **6,120 cells** before retries.
-The `-t2` files use `trials_from: 2` and `trials: 2` to schedule only trial 2;
+consultation arm. All six configurations schedule **9,180 cells** before retries.
+The `-t2` files use `trials_from: 2` and `trials: 2` to schedule only trial 2,
+and the `-t3` files use `trials_from: 3` and `trials: 3` to schedule only trial 3;
 `trials` is the final trial index, not an additional number of trials.
 
 The frozen configurations request `claude-haiku-4-5-20251001`, `claude-opus-5-5`,
@@ -139,14 +142,16 @@ Outputs live under `artifacts/experiments/<batch>/`. Each run records
 cleanup evidence. `bench report <configuration>` produces `results.csv` and
 `summary.md`.
 
-To aggregate configuration-1 results across both trials:
+To aggregate configuration-1 results across all three trials:
 
 ```bash
 uv run bench report experiments/paper-config-1.yml
 uv run bench report experiments/paper-config-1-t2.yml
+uv run bench report experiments/paper-config-1-t3.yml
 uv run summarize-results \
   artifacts/experiments/paper-config-1/results.csv \
   artifacts/experiments/paper-config-1-t2/results.csv \
+  artifacts/experiments/paper-config-1-t3/results.csv \
   --out artifacts/overall.json
 ```
 
@@ -173,7 +178,7 @@ one live smoke trial, plus initial installation and provider downloads. Its agen
 budget is 10 minutes; setup and teardown take additional time. The frozen research
 arms allow 30 minutes for the agent, which is not a whole-run deadline.
 
-For context, historical configuration-1 runs across two trials recorded:
+For context, historical configuration-1 runs across trials 1 and 2 recorded:
 
 | Measurement | Observation |
 | --- | --- |

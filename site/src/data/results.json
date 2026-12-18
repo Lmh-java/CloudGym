@@ -3,7 +3,7 @@
   "source": "CloudGym manuscript, Table 1, page 8",
   "modality": "hybrid",
   "cases": 102,
-  "trialsPerCase": 2,
+  "trialsPerCase": 3,
   "services": 19,
   "resourceTypes": 65,
   "categories": [
@@ -58,28 +58,28 @@
       "mark": "A",
       "scores": {
         "consulted": {
-          "overall": 34.3,
-          "sc": 17.4,
-          "ia": 32.9,
-          "ec": 80.6,
-          "cost": 0.16,
-          "tokensK": 282.7
+          "overall": 33.3,
+          "sc": 15.2,
+          "ia": 32.5,
+          "ec": 81.5,
+          "cost": 0.17,
+          "tokensK": 255.6
         },
         "prompted": {
-          "overall": 55.4,
-          "sc": 40.2,
-          "ia": 57.9,
-          "ec": 88.9,
+          "overall": 54.9,
+          "sc": 40.6,
+          "ia": 57.0,
+          "ec": 87.0,
           "cost": 0.16,
-          "tokensK": 255.1
+          "tokensK": 228.2
         },
         "control": {
-          "overall": 97.1,
-          "sc": 98.9,
-          "ia": 97.4,
-          "ec": 91.7,
-          "cost": 0.12,
-          "tokensK": 207.3
+          "overall": 97.7,
+          "sc": 99.3,
+          "ia": 98.2,
+          "ec": 92.6,
+          "cost": 0.13,
+          "tokensK": 185.5
         }
       }
     },
@@ -91,28 +91,28 @@
       "mark": "O",
       "scores": {
         "consulted": {
-          "overall": 33.3,
-          "sc": 17.4,
-          "ia": 25.0,
-          "ec": 91.7,
+          "overall": 32.4,
+          "sc": 15.2,
+          "ia": 27.2,
+          "ec": 87.0,
           "cost": 0.27,
-          "tokensK": 264.4
+          "tokensK": 269.0
         },
         "prompted": {
-          "overall": 45.6,
-          "sc": 27.2,
-          "ia": 47.4,
-          "ec": 88.9,
-          "cost": 0.25,
-          "tokensK": 234.5
+          "overall": 45.4,
+          "sc": 25.4,
+          "ia": 48.2,
+          "ec": 90.7,
+          "cost": 0.24,
+          "tokensK": 232.5
         },
         "control": {
-          "overall": 96.6,
-          "sc": 98.9,
-          "ia": 93.4,
-          "ec": 97.2,
-          "cost": 0.21,
-          "tokensK": 189.5
+          "overall": 96.7,
+          "sc": 98.6,
+          "ia": 93.9,
+          "ec": 98.1,
+          "cost": 0.2,
+          "tokensK": 186.3
         }
       }
     },
@@ -124,28 +124,28 @@
       "mark": "O",
       "scores": {
         "consulted": {
-          "overall": 28.9,
-          "sc": 8.7,
-          "ia": 26.3,
-          "ec": 86.1,
-          "cost": 0.35,
-          "tokensK": 273.6
+          "overall": 29.4,
+          "sc": 10.1,
+          "ia": 25.4,
+          "ec": 87.0,
+          "cost": 0.37,
+          "tokensK": 293.2
         },
         "prompted": {
-          "overall": 38.7,
-          "sc": 19.6,
-          "ia": 38.2,
+          "overall": 40.2,
+          "sc": 21.7,
+          "ia": 39.5,
           "ec": 88.9,
-          "cost": 0.38,
-          "tokensK": 290.3
+          "cost": 0.4,
+          "tokensK": 312.5
         },
         "control": {
-          "overall": 96.6,
-          "sc": 97.8,
-          "ia": 93.4,
+          "overall": 96.4,
+          "sc": 97.1,
+          "ia": 93.9,
           "ec": 100.0,
-          "cost": 0.27,
-          "tokensK": 200.3
+          "cost": 0.29,
+          "tokensK": 221.0
         }
       }
     },
@@ -157,28 +157,28 @@
       "mark": "A",
       "scores": {
         "consulted": {
-          "overall": 28.4,
-          "sc": 4.3,
-          "ia": 30.3,
-          "ec": 86.1,
-          "cost": 0.98,
-          "tokensK": 406.8
+          "overall": 28.1,
+          "sc": 5.1,
+          "ia": 28.9,
+          "ec": 85.2,
+          "cost": 0.99,
+          "tokensK": 385.6
         },
         "prompted": {
-          "overall": 52.0,
-          "sc": 38.0,
-          "ia": 50.0,
-          "ec": 91.7,
-          "cost": 0.91,
-          "tokensK": 360.0
+          "overall": 52.3,
+          "sc": 39.9,
+          "ia": 49.1,
+          "ec": 90.7,
+          "cost": 0.9,
+          "tokensK": 344.7
         },
         "control": {
-          "overall": 96.1,
-          "sc": 95.7,
+          "overall": 95.4,
+          "sc": 94.2,
           "ia": 94.7,
           "ec": 100.0,
           "cost": 0.66,
-          "tokensK": 279.7
+          "tokensK": 260.6
         }
       }
     },
@@ -190,28 +190,28 @@
       "mark": "A",
       "scores": {
         "consulted": {
-          "overall": 18.6,
+          "overall": 19.3,
           "sc": 4.3,
-          "ia": 9.2,
-          "ec": 75.0,
+          "ia": 8.8,
+          "ec": 79.6,
           "cost": 0.11,
-          "tokensK": 592.9
+          "tokensK": 569.9
         },
         "prompted": {
-          "overall": 19.6,
-          "sc": 5.4,
+          "overall": 20.9,
+          "sc": 8.7,
           "ia": 13.2,
-          "ec": 69.4,
-          "cost": 0.11,
-          "tokensK": 540.3
+          "ec": 68.5,
+          "cost": 0.1,
+          "tokensK": 516.1
         },
         "control": {
-          "overall": 82.8,
-          "sc": 85.9,
-          "ia": 77.6,
-          "ec": 86.1,
-          "cost": 0.09,
-          "tokensK": 461.4
+          "overall": 82.7,
+          "sc": 84.1,
+          "ia": 78.9,
+          "ec": 87.0,
+          "cost": 0.08,
+          "tokensK": 438.9
         }
       }
     }
